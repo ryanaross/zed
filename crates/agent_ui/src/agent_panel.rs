@@ -2369,6 +2369,11 @@ impl AgentPanel {
         cx: &mut Context<Self>,
     ) {
         let was_active = self.active_terminal_id() == Some(terminal_id);
+        // fork: log panics (breadcrumb for crashes on close)
+        log::info!(
+            "closing terminal {terminal_id:?}: was_active={was_active} activate_draft_after_close={activate_draft_after_close} remaining={}",
+            self.terminals.len().saturating_sub(1)
+        );
 
         if self.pending_terminal_spawn == Some(terminal_id) {
             self.pending_terminal_spawn = None;

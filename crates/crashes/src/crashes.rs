@@ -32,12 +32,33 @@ pub fn force_backtrace() {
     let old_hook = panic::take_hook();
     panic::set_hook(Box::new(move |info| {
         unsafe { env::set_var("RUST_BACKTRACE", "1") };
+        // fork: log panics. Without the crash handler the hook only prints to
+        // stderr, which a Dock or desktop launch discards, then exits.
+        log_panic(info);
         old_hook(info);
         // prevent the macOS crash dialog from popping up
         if cfg!(target_os = "macos") {
             std::process::exit(1);
         }
     }));
+}
+
+// fork: log panics
+fn log_panic(info: &panic::PanicHookInfo) {
+    let thread = std::thread::current();
+    let thread_name = thread.name().unwrap_or("<unnamed>");
+    let location = info
+        .location()
+        .map_or_else(|| "<unknown>".to_owned(), |location| location.to_string());
+    let message = info
+        .payload()
+        .downcast_ref::<&str>()
+        .map(|message| message.to_string())
+        .or_else(|| info.payload().downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "<non-string panic payload>".to_owned());
+    let backtrace = std::backtrace::Backtrace::force_capture();
+    log::error!("thread '{thread_name}' panicked at {location}:\n{message}\n{backtrace}");
+    log::logger().flush();
 }
 
 /// Install crash signal handlers and spawn the crash-handler subprocess.
