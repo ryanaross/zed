@@ -93,16 +93,13 @@ codestral.workspace = true
 collab_ui.workspace = true
 collections.workspace = true
 command_palette.workspace = true
+command_palette_hooks.workspace = true # fork: ryanzed_removed
 component_preview.workspace = true
 copilot.workspace = true
 copilot_chat.workspace = true
 copilot_ui.workspace = true
 crashes.workspace = true
-dap_adapters.workspace = true
 db.workspace = true
-debug_adapter_extension.workspace = true
-debugger_tools.workspace = true
-debugger_ui.workspace = true
 dev_container.workspace = true
 diagnostics.workspace = true
 editor.workspace = true
@@ -235,6 +232,13 @@ zed_env_vars.workspace = true
 zlog.workspace = true
 zlog_settings.workspace = true
 ztracing.workspace = true
+
+# fork: no debugger (ryanzed_slim is set in .cargo/config.toml)
+[target.'cfg(not(ryanzed_slim))'.dependencies]
+dap_adapters.workspace = true
+debug_adapter_extension.workspace = true
+debugger_tools.workspace = true
+debugger_ui.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 nix = { workspace = true, features = ["user"] }

@@ -9,6 +9,7 @@ mod open_listener;
 mod open_url_modal;
 mod quick_action_bar;
 pub mod remote_debug;
+pub mod ryanzed_removed; // fork
 pub mod telemetry_log;
 #[cfg(all(target_os = "macos", feature = "visual-tests"))]
 pub mod visual_tests;
@@ -24,6 +25,7 @@ use assets::Assets;
 use breadcrumbs::Breadcrumbs;
 use client::zed_urls;
 use collections::VecDeque;
+#[cfg(not(ryanzed_slim))] // fork: no debugger
 use debugger_ui::debugger_panel::DebugPanel;
 use editor::{Editor, MultiBuffer};
 use extension_host::ExtensionStore;
@@ -783,6 +785,7 @@ fn initialize_panels(window: &mut Window, cx: &mut Context<Workspace>) -> Task<a
         let git_panel = GitPanel::load(workspace_handle.clone(), cx.clone());
         let channels_panel =
             collab_ui::collab_panel::CollabPanel::load(workspace_handle.clone(), cx.clone());
+        #[cfg(not(ryanzed_slim))] // fork: no debugger
         let debug_panel = DebugPanel::load(workspace_handle.clone(), cx);
 
         async fn add_panel_when_ready(
@@ -806,7 +809,10 @@ fn initialize_panels(window: &mut Window, cx: &mut Context<Workspace>) -> Task<a
             add_panel_when_ready(terminal_panel, workspace_handle.clone(), cx.clone()),
             add_panel_when_ready(git_panel, workspace_handle.clone(), cx.clone()),
             add_panel_when_ready(channels_panel, workspace_handle.clone(), cx.clone()),
-            add_panel_when_ready(debug_panel, workspace_handle.clone(), cx.clone()),
+            async {
+                #[cfg(not(ryanzed_slim))] // fork: no debugger
+                add_panel_when_ready(debug_panel, workspace_handle.clone(), cx.clone()).await;
+            },
             initialize_agent_panel(workspace_handle.clone(), cx.clone()).map(|r| r.log_err()),
         );
 
@@ -1489,8 +1495,11 @@ fn initialize_pane(
             toolbar.add_item(project_search_bar, window, cx);
             let lsp_log_item = cx.new(|_| LspLogToolbarItemView::new());
             toolbar.add_item(lsp_log_item, window, cx);
-            let dap_log_item = cx.new(|_| debugger_tools::DapLogToolbarItemView::new());
-            toolbar.add_item(dap_log_item, window, cx);
+            #[cfg(not(ryanzed_slim))] // fork: no debugger
+            {
+                let dap_log_item = cx.new(|_| debugger_tools::DapLogToolbarItemView::new());
+                toolbar.add_item(dap_log_item, window, cx);
+            }
             let acp_tools_item = cx.new(|_| acp_tools::AcpToolsToolbarItemView::new());
             toolbar.add_item(acp_tools_item, window, cx);
             let telemetry_log_item =
@@ -5911,6 +5920,7 @@ mod tests {
     }
 
     #[gpui::test]
+    #[cfg(not(ryanzed_slim))] // fork: no debugger (uses debugger_ui::Start)
     async fn test_base_keymap(cx: &mut gpui::TestAppContext) {
         let executor = cx.executor();
         let app_state = init_keymap_test(cx);
@@ -6302,7 +6312,11 @@ mod tests {
                 all_namespaces,
                 expected_namespaces
                     .into_iter()
-                    .filter(|namespace| !(cfg!(ryanzed_slim) && *namespace == "bedrock")) // fork: slim build
+                    .filter(|namespace| {
+                        // fork: slim build
+                        !(cfg!(ryanzed_slim)
+                            && ryanzed_removed::COMPILED_OUT_NAMESPACES.contains(namespace))
+                    })
                     .map(|namespace| namespace.to_string())
                     .sorted()
                     .collect::<Vec<_>>()
@@ -6528,6 +6542,7 @@ mod tests {
                 &app_state.client.clone().into(),
             );
             project::debugger::dap_store::DapStore::init(&app_state.client.clone().into(), cx);
+            #[cfg(not(ryanzed_slim))] // fork: no debugger
             debugger_ui::init(cx);
             initialize_workspace(app_state.clone(), cx);
             search::init(cx);

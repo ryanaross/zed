@@ -470,6 +470,9 @@ impl Editor {
         buffer: &Entity<Buffer>,
         cx: &mut App,
     ) -> Task<Vec<task::DebugScenario>> {
+        if cfg!(ryanzed_slim) {
+            return Task::ready(Vec::new()); // fork: no debugger
+        }
         maybe!({
             let project = self.project()?;
             let dap_store = project.read(cx).dap_store();

@@ -559,6 +559,7 @@ fn main() {
 
         let node_runtime = NodeRuntime::new(client.http_client(), Some(shell_env_loaded_rx), rx);
 
+        #[cfg(not(ryanzed_slim))] // fork: no debugger
         debug_adapter_extension::init(extension_host_proxy.clone(), cx);
         languages::init(languages.clone(), fs.clone(), node_runtime.clone(), cx);
         let user_store = cx.new(|cx| UserStore::new(client.clone(), cx));
@@ -589,7 +590,9 @@ fn main() {
         #[cfg(target_os = "macos")]
         zed::move_to_applications::init(cx);
         project::Project::init(&client, cx);
+        #[cfg(not(ryanzed_slim))] // fork: no debugger
         debugger_ui::init(cx);
+        #[cfg(not(ryanzed_slim))] // fork: no debugger
         debugger_tools::init(cx);
         client::init(&client, cx);
         feature_flags::FeatureFlagStore::init(cx);
@@ -657,6 +660,7 @@ fn main() {
 
         watcher_debug::init(app_state.clone(), cx);
         auto_update::init(client.clone(), cx);
+        #[cfg(not(ryanzed_slim))] // fork: no debugger
         dap_adapters::init(cx);
         auto_update_ui::init(cx);
         reliability::init(client.clone(), app_state.workspace_store.clone(), cx);
@@ -676,6 +680,7 @@ fn main() {
             cx.background_executor().clone(),
         );
         command_palette::init(cx);
+        zed::ryanzed_removed::init(cx); // fork
         let copilot_chat_configuration = copilot_chat::CopilotChatConfiguration {
             enterprise_uri: settings::CopilotSettings::get_global(cx)
                 .enterprise_uri
