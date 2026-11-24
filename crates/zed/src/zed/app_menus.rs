@@ -58,6 +58,9 @@ pub fn app_menus(cx: &mut App) -> Vec<Menu> {
     view_items.extend([
         MenuItem::action("Git Panel", git_panel::ToggleFocus),
         MenuItem::separator(),
+    ]);
+    #[cfg(not(ryanzed_slim))] // fork: no diagnostics
+    view_items.extend([
         MenuItem::action("Diagnostics", diagnostics::Deploy),
         MenuItem::separator(),
     ]);
@@ -229,45 +232,52 @@ pub fn app_menus(cx: &mut App) -> Vec<Menu> {
         Menu {
             name: "Go".into(),
             disabled: false,
-            items: vec![
-                MenuItem::action("Back", workspace::GoBack),
-                MenuItem::action("Forward", workspace::GoForward),
-                MenuItem::separator(),
-                MenuItem::action("Command Palette...", zed_actions::command_palette::Toggle),
-                MenuItem::separator(),
-                MenuItem::action("Go to File...", workspace::ToggleFileFinder::default()),
-                // MenuItem::action("Go to Symbol in Project", project_symbols::Toggle),
-                MenuItem::action(
-                    "Go to Symbol in Editor...",
-                    zed_actions::outline::ToggleOutline,
-                ),
-                MenuItem::action("Go to Line/Column...", editor::actions::ToggleGoToLine),
-                MenuItem::separator(),
-                MenuItem::action(
-                    "Go to Definition",
-                    editor::actions::GoToDefinition::default(),
-                ),
-                MenuItem::action(
-                    "Go to Declaration",
-                    editor::actions::GoToDeclaration::default(),
-                ),
-                MenuItem::action(
-                    "Go to Type Definition",
-                    editor::actions::GoToTypeDefinition::default(),
-                ),
-                MenuItem::action(
-                    "Find All References",
-                    editor::actions::FindAllReferences::default(),
-                ),
-                MenuItem::action("Show Incoming Calls", call_hierarchy::ShowIncomingCalls),
-                MenuItem::action("Show Outgoing Calls", call_hierarchy::ShowOutgoingCalls),
-                MenuItem::separator(),
-                MenuItem::action("Next Problem", editor::actions::GoToDiagnostic::default()),
-                MenuItem::action(
-                    "Previous Problem",
-                    editor::actions::GoToPreviousDiagnostic::default(),
-                ),
-            ],
+            items: {
+                #[allow(unused_mut)] // fork: no diagnostics
+                let mut items = vec![
+                    MenuItem::action("Back", workspace::GoBack),
+                    MenuItem::action("Forward", workspace::GoForward),
+                    MenuItem::separator(),
+                    MenuItem::action("Command Palette...", zed_actions::command_palette::Toggle),
+                    MenuItem::separator(),
+                    MenuItem::action("Go to File...", workspace::ToggleFileFinder::default()),
+                    // MenuItem::action("Go to Symbol in Project", project_symbols::Toggle),
+                    MenuItem::action(
+                        "Go to Symbol in Editor...",
+                        zed_actions::outline::ToggleOutline,
+                    ),
+                    MenuItem::action("Go to Line/Column...", editor::actions::ToggleGoToLine),
+                    MenuItem::separator(),
+                    MenuItem::action(
+                        "Go to Definition",
+                        editor::actions::GoToDefinition::default(),
+                    ),
+                    MenuItem::action(
+                        "Go to Declaration",
+                        editor::actions::GoToDeclaration::default(),
+                    ),
+                    MenuItem::action(
+                        "Go to Type Definition",
+                        editor::actions::GoToTypeDefinition::default(),
+                    ),
+                    MenuItem::action(
+                        "Find All References",
+                        editor::actions::FindAllReferences::default(),
+                    ),
+                    MenuItem::action("Show Incoming Calls", call_hierarchy::ShowIncomingCalls),
+                    MenuItem::action("Show Outgoing Calls", call_hierarchy::ShowOutgoingCalls),
+                ];
+                #[cfg(not(ryanzed_slim))] // fork: no diagnostics
+                items.extend([
+                    MenuItem::separator(),
+                    MenuItem::action("Next Problem", editor::actions::GoToDiagnostic::default()),
+                    MenuItem::action(
+                        "Previous Problem",
+                        editor::actions::GoToPreviousDiagnostic::default(),
+                    ),
+                ]);
+                items
+            },
         },
         Menu {
             name: "Run".into(),

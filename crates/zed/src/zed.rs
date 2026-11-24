@@ -603,6 +603,7 @@ pub fn initialize_workspace(app_state: Arc<AppState>, cx: &mut App) {
         });
 
         let search_button = cx.new(|_| search::search_status_button::SearchButton::new());
+        #[cfg(not(ryanzed_slim))] // fork: no diagnostics
         let diagnostic_summary =
             cx.new(|cx| diagnostics::items::DiagnosticIndicator::new(workspace, cx));
         let active_file_name = cx.new(|_| workspace::active_file_name::ActiveFileName::new());
@@ -637,6 +638,7 @@ pub fn initialize_workspace(app_state: Arc<AppState>, cx: &mut App) {
         workspace.status_bar().update(cx, |status_bar, cx| {
             status_bar.add_left_item(search_button, window, cx);
             status_bar.add_left_item(lsp_button, window, cx);
+            #[cfg(not(ryanzed_slim))] // fork: no diagnostics
             status_bar.add_left_item(diagnostic_summary, window, cx);
             status_bar.add_left_item(active_file_name, window, cx);
             status_bar.add_left_item(git_blame_status, window, cx);
@@ -1489,8 +1491,11 @@ fn initialize_pane(
             let quick_action_bar =
                 cx.new(|cx| QuickActionBar::new(buffer_search_bar, workspace, cx));
             toolbar.add_item(quick_action_bar, window, cx);
-            let diagnostic_editor_controls = cx.new(|_| diagnostics::ToolbarControls::new());
-            toolbar.add_item(diagnostic_editor_controls, window, cx);
+            #[cfg(not(ryanzed_slim))] // fork: no diagnostics
+            {
+                let diagnostic_editor_controls = cx.new(|_| diagnostics::ToolbarControls::new());
+                toolbar.add_item(diagnostic_editor_controls, window, cx);
+            }
             let project_search_bar = cx.new(|_| ProjectSearchBar::new());
             toolbar.add_item(project_search_bar, window, cx);
             let lsp_log_item = cx.new(|_| LspLogToolbarItemView::new());
@@ -6062,6 +6067,7 @@ mod tests {
     }
 
     #[gpui::test]
+    #[cfg(not(ryanzed_slim))] // fork: no diagnostics (uses diagnostics::Deploy)
     async fn test_disabled_keymap_binding(cx: &mut gpui::TestAppContext) {
         let executor = cx.executor();
         let app_state = init_keymap_test(cx);
@@ -6562,6 +6568,7 @@ mod tests {
     }
 
     #[track_caller]
+    #[cfg_attr(ryanzed_slim, allow(dead_code))] // fork: its tests use compiled-out actions
     fn assert_key_bindings_for(
         window: AnyWindowHandle,
         cx: &TestAppContext,
@@ -8498,7 +8505,7 @@ mod tests {
                 "expected Agent Panel in the View menu when AI is enabled"
             );
             assert!(
-                has_view_item(cx, "Diagnostics"),
+                has_view_item(cx, "Git Panel"), // fork: no diagnostics menu item
                 "expected Diagnostics to be in View menu"
             );
         });
@@ -8519,7 +8526,7 @@ mod tests {
                 "expected Agent Panel to be removed from the View menu after disabling AI"
             );
             assert!(
-                has_view_item(cx, "Diagnostics"),
+                has_view_item(cx, "Git Panel"), // fork: no diagnostics menu item
                 "expected Diagnostics to remain in the View menu"
             );
         });
@@ -8538,7 +8545,7 @@ mod tests {
                 "expected Agent Panel back in the View menu after re-enabling AI"
             );
             assert!(
-                has_view_item(cx, "Diagnostics"),
+                has_view_item(cx, "Git Panel"), // fork: no diagnostics menu item
                 "expected Diagnostics to remain in the View menu"
             );
         });
@@ -8555,7 +8562,7 @@ mod tests {
                 "expected Agent Panel before disabling AI"
             );
             assert!(
-                has_view_item(cx, "Diagnostics"),
+                has_view_item(cx, "Git Panel"), // fork: no diagnostics menu item
                 "expected Diagnostics in the View menu"
             );
         });
@@ -8600,7 +8607,7 @@ mod tests {
                 "expected Agent Panel removed even though the keymap file is malformed"
             );
             assert!(
-                has_view_item(cx, "Diagnostics"),
+                has_view_item(cx, "Git Panel"), // fork: no diagnostics menu item
                 "expected Diagnostics to remain in the View menu"
             );
         });
@@ -8622,7 +8629,7 @@ mod tests {
                 "expected Agent Panel added back even though the keymap file is malformed"
             );
             assert!(
-                has_view_item(cx, "Diagnostics"),
+                has_view_item(cx, "Git Panel"), // fork: no diagnostics menu item
                 "expected Diagnostics to remain in the View menu"
             );
         });

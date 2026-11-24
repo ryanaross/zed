@@ -737,6 +737,7 @@ fn main() {
         editor::init(cx);
         image_viewer::init(cx);
         repl::notebook::init(cx);
+        #[cfg(not(ryanzed_slim))] // fork: no diagnostics
         diagnostics::init(cx);
 
         audio::init(cx);

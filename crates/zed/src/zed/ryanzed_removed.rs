@@ -16,6 +16,7 @@ pub(crate) const COMPILED_OUT_NAMESPACES: &[&str] = &[
     "console",
     "new_process_modal",
     "variable_list",
+    "diagnostics", // fork: no diagnostics
 ];
 
 /// Call after `command_palette::init`, which creates the filter.
@@ -29,6 +30,13 @@ pub fn init(cx: &mut App) {
             TypeId::of::<editor::actions::EnableBreakpoint>(),
             TypeId::of::<editor::actions::DisableBreakpoint>(),
             TypeId::of::<editor::actions::EditLogBreakpoint>(),
+        ]);
+        // fork: no diagnostics
+        filter.hide_action_types(&[
+            TypeId::of::<editor::actions::GoToDiagnostic>(),
+            TypeId::of::<editor::actions::GoToPreviousDiagnostic>(),
+            TypeId::of::<editor::actions::ToggleDiagnostics>(),
+            TypeId::of::<editor::actions::ToggleInlineDiagnostics>(),
         ]);
     });
 }

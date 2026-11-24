@@ -101,7 +101,6 @@ copilot_ui.workspace = true
 crashes.workspace = true
 db.workspace = true
 dev_container.workspace = true
-diagnostics.workspace = true
 editor.workspace = true
 encoding_selector.workspace = true
 env_logger = { workspace = true, optional = true }
@@ -239,6 +238,8 @@ dap_adapters.workspace = true
 debug_adapter_extension.workspace = true
 debugger_tools.workspace = true
 debugger_ui.workspace = true
+# fork: no diagnostics
+diagnostics.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 nix = { workspace = true, features = ["user"] }
