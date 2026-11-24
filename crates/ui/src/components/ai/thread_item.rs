@@ -48,6 +48,8 @@ pub struct ThreadItem {
     highlight_positions: Vec<usize>,
     timestamp: SharedString,
     notified: bool,
+    /// fork: terminal thread reminders show a bell here instead of the dot.
+    notified_icon: IconName,
     status: AgentThreadStatus,
     selected: bool,
     focused: bool,
@@ -83,6 +85,7 @@ impl ThreadItem {
             highlight_positions: Vec::new(),
             timestamp: "".into(),
             notified: false,
+            notified_icon: IconName::Circle, // fork
             status: AgentThreadStatus::default(),
             selected: false,
             focused: false,
@@ -137,6 +140,12 @@ impl ThreadItem {
 
     pub fn notified(mut self, notified: bool) -> Self {
         self.notified = notified;
+        self
+    }
+
+    /// fork: the icon shown while notified, a dot unless set.
+    pub fn notified_icon(mut self, icon: IconName) -> Self {
+        self.notified_icon = icon;
         self
     }
 
@@ -331,7 +340,7 @@ impl RenderOnce for ThreadItem {
             )
         } else if self.notified {
             Some(
-                Icon::new(IconName::Circle)
+                Icon::new(self.notified_icon) // fork
                     .size(IconSize::Small)
                     .color(Color::Accent),
             )

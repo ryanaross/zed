@@ -373,6 +373,8 @@ struct TerminalEntry {
     workspace: ThreadEntryWorkspace,
     worktrees: Vec<ThreadItemWorktreeInfo>,
     has_notification: bool,
+    /// fork: a due reminder shows a bell instead of the notification dot.
+    reminder_due: bool,
     highlight_positions: Vec<usize>,
     /// fork: terminal threads sort by last message; the creation time if never messaged.
     display_time: DateTime<Utc>,
@@ -1537,9 +1539,9 @@ impl Sidebar {
                     let worktrees =
                         worktree_info_from_thread_paths(&metadata.worktree_paths, &branch_by_path);
                     // fork: terminal thread reminders also cover terminals not yet restored.
-                    let has_notification = live_notified_terminal_ids
-                        .contains(&metadata.terminal_id)
-                        || agent_ui::ryanzed_reminder::is_due(metadata.terminal_id, cx);
+                    let reminder_due = agent_ui::ryanzed_reminder::is_due(metadata.terminal_id, cx);
+                    let has_notification =
+                        live_notified_terminal_ids.contains(&metadata.terminal_id) || reminder_due;
                     let display_time = terminal_interacted_at(metadata.terminal_id)
                         .map_or(metadata.created_at, |time| time.max(metadata.created_at));
                     TerminalEntry {
@@ -1547,6 +1549,7 @@ impl Sidebar {
                         workspace,
                         worktrees,
                         has_notification,
+                        reminder_due,
                         highlight_positions: Vec::new(),
                         display_time,
                     }
@@ -6738,6 +6741,9 @@ impl Sidebar {
             .worktrees(worktrees)
             .timestamp(timestamp)
             .notified(terminal.has_notification)
+            .when(terminal.reminder_due, |this| {
+                this.notified_icon(IconName::BellRing)
+            }) // fork
             .highlight_positions(highlight_positions)
             .selected(is_active)
             .focused(is_focused)

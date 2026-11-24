@@ -255,8 +255,8 @@ pub(crate) fn render_button(terminal_id: Option<TerminalId>, cx: &App) -> Option
 }
 
 /// Sets a reminder for an exact time, for tests that need one already due.
-#[cfg(test)]
-pub(crate) fn set_at(id: TerminalId, time: DateTime<Utc>, cx: &mut App) {
+#[cfg(any(test, feature = "test-support"))]
+pub fn set_at(id: TerminalId, time: DateTime<Utc>, cx: &mut App) {
     load(cx);
     cx.update_global::<Reminders, _>(|reminders, _| {
         reminders.remind_at.insert(id, time);

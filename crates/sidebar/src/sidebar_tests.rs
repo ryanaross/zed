@@ -16029,3 +16029,63 @@ fn sidebar_painted_background_at(position: Point<Pixels>, cx: &mut VisualTestCon
         u32::from(Rgba::from(color))
     })
 }
+
+// fork: terminal thread reminders: a due reminder shows a bell, until the terminal is opened.
+#[gpui::test]
+async fn test_due_terminal_reminder_shows_bell(cx: &mut TestAppContext) {
+    let project = init_test_project_with_agent_panel("/my-project", cx).await;
+    let (multi_workspace, cx) =
+        cx.add_window_view(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
+    let (sidebar, panel) = setup_sidebar_with_agent_panel(&multi_workspace, cx);
+
+    let build_terminal_id = panel
+        .update_in(cx, |panel, window, cx| {
+            panel.insert_test_terminal("Build", true, window, cx)
+        })
+        .expect("build test terminal should be inserted");
+    let server_terminal_id = panel
+        .update_in(cx, |panel, window, cx| {
+            panel.insert_test_terminal("Server", true, window, cx)
+        })
+        .expect("server test terminal should be inserted");
+    cx.run_until_parked();
+
+    let build_entry_state = |sidebar: &Sidebar| {
+        sidebar
+            .contents
+            .entries
+            .iter()
+            .find_map(|entry| match entry {
+                ListEntry::Terminal(terminal)
+                    if terminal.metadata.terminal_id == build_terminal_id =>
+                {
+                    Some((terminal.has_notification, terminal.reminder_due))
+                }
+                _ => None,
+            })
+    };
+
+    cx.update(|_, cx| {
+        agent_ui::ryanzed_reminder::set_at(
+            build_terminal_id,
+            chrono::Utc::now() - chrono::Duration::minutes(1),
+            cx,
+        )
+    });
+    panel.update(cx, |_, cx| cx.notify());
+    cx.run_until_parked();
+    sidebar.read_with(cx, |sidebar, _| {
+        assert_eq!(build_entry_state(sidebar), Some((true, true)));
+    });
+
+    panel.update_in(cx, |panel, window, cx| {
+        panel.activate_terminal(build_terminal_id, true, window, cx);
+    });
+    cx.run_until_parked();
+    sidebar.read_with(cx, |sidebar, _| {
+        assert_eq!(build_entry_state(sidebar), Some((false, false)));
+    });
+    panel.read_with(cx, |panel, _| {
+        assert_ne!(panel.active_terminal_id(), Some(server_terminal_id));
+    });
+}
