@@ -192,6 +192,22 @@ impl KeymapFile {
                 }),
                 None => Ok(key_bindings),
             },
+            // fork: slim build. ryanzed_slim compiles out crates (debugger, diagnostics, collab)
+            // whose actions the bundled keymaps still bind; skip those bindings, don't fail.
+            #[cfg(ryanzed_slim)]
+            KeymapFileLoadResult::SomeFailedToLoad {
+                mut key_bindings,
+                error_message,
+            } => {
+                log::info!("built-in keymap \"{asset_path}\" skipped bindings: {error_message}");
+                if let Some(source) = source {
+                    for key_binding in &mut key_bindings {
+                        key_binding.set_meta(source.meta());
+                    }
+                }
+                Ok(key_bindings)
+            }
+            #[cfg(not(ryanzed_slim))] // fork: slim build
             KeymapFileLoadResult::SomeFailedToLoad { error_message, .. } => {
                 anyhow::bail!("Error loading built-in keymap \"{asset_path}\": {error_message}",)
             }
