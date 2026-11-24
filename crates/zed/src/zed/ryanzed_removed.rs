@@ -17,6 +17,9 @@ pub(crate) const COMPILED_OUT_NAMESPACES: &[&str] = &[
     "new_process_modal",
     "variable_list",
     "diagnostics", // fork: no diagnostics
+    // fork: no collab
+    "channel_modal",
+    "collab_panel",
 ];
 
 /// Call after `command_palette::init`, which creates the filter.
@@ -37,6 +40,21 @@ pub fn init(cx: &mut App) {
             TypeId::of::<editor::actions::GoToPreviousDiagnostic>(),
             TypeId::of::<editor::actions::ToggleDiagnostics>(),
             TypeId::of::<editor::actions::ToggleInlineDiagnostics>(),
+        ]);
+        // fork: no collab. Not the whole `collab` namespace: the title bar keeps
+        // `collab::SwitchBranch` and `collab::ToggleProjectMenu` there.
+        filter.hide_namespace("client");
+        filter.hide_action_types(&[
+            TypeId::of::<workspace::OpenChannelNotes>(),
+            TypeId::of::<workspace::OpenChannelNotesById>(),
+            TypeId::of::<workspace::Mute>(),
+            TypeId::of::<workspace::Deafen>(),
+            TypeId::of::<workspace::LeaveCall>(),
+            TypeId::of::<workspace::ShareProject>(),
+            TypeId::of::<workspace::ScreenShare>(),
+            TypeId::of::<workspace::CopyRoomId>(),
+            TypeId::of::<workspace::FollowNextCollaborator>(),
+            TypeId::of::<workspace::Unfollow>(),
         ]);
     });
 }

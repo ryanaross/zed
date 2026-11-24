@@ -1,4 +1,3 @@
-use collab_ui::collab_panel;
 use gpui::{App, Menu, MenuItem, OsAction};
 use project::DisableAiSettings;
 use release_channel::ReleaseChannel;
@@ -42,9 +41,13 @@ pub fn app_menus(cx: &mut App) -> Vec<Menu> {
         MenuItem::separator(),
         MenuItem::action("Project Panel", project_panel::ToggleFocus),
         MenuItem::action("Outline Panel", outline_panel::ToggleFocus),
-        MenuItem::action("Collab Panel", collab_panel::ToggleFocus),
         MenuItem::action("Terminal Panel", terminal_panel::Toggle),
     ];
+    #[cfg(not(ryanzed_slim))] // fork: no collab
+    view_items.insert(
+        view_items.len() - 1,
+        MenuItem::action("Collab Panel", collab_ui::collab_panel::ToggleFocus),
+    );
     #[cfg(not(ryanzed_slim))] // fork: no debugger
     view_items.push(MenuItem::action(
         "Debugger Panel",

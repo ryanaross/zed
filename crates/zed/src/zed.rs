@@ -785,6 +785,7 @@ fn initialize_panels(window: &mut Window, cx: &mut Context<Workspace>) -> Task<a
         let outline_panel = OutlinePanel::load(workspace_handle.clone(), cx.clone());
         let terminal_panel = TerminalPanel::load(workspace_handle.clone(), cx.clone());
         let git_panel = GitPanel::load(workspace_handle.clone(), cx.clone());
+        #[cfg(not(ryanzed_slim))] // fork: no collab
         let channels_panel =
             collab_ui::collab_panel::CollabPanel::load(workspace_handle.clone(), cx.clone());
         #[cfg(not(ryanzed_slim))] // fork: no debugger
@@ -810,7 +811,10 @@ fn initialize_panels(window: &mut Window, cx: &mut Context<Workspace>) -> Task<a
             add_panel_when_ready(outline_panel, workspace_handle.clone(), cx.clone()),
             add_panel_when_ready(terminal_panel, workspace_handle.clone(), cx.clone()),
             add_panel_when_ready(git_panel, workspace_handle.clone(), cx.clone()),
-            add_panel_when_ready(channels_panel, workspace_handle.clone(), cx.clone()),
+            async {
+                #[cfg(not(ryanzed_slim))] // fork: no collab
+                add_panel_when_ready(channels_panel, workspace_handle.clone(), cx.clone()).await;
+            },
             async {
                 #[cfg(not(ryanzed_slim))] // fork: no debugger
                 add_panel_when_ready(debug_panel, workspace_handle.clone(), cx.clone()).await;
@@ -1323,15 +1327,17 @@ fn register_actions(
              cx: &mut Context<Workspace>| {
                 workspace.toggle_panel_focus::<OutlinePanel>(window, cx);
             },
-        )
-        .register_action(
-            |workspace: &mut Workspace,
-             _: &collab_ui::collab_panel::ToggleFocus,
-             window: &mut Window,
-             cx: &mut Context<Workspace>| {
-                workspace.toggle_panel_focus::<collab_ui::collab_panel::CollabPanel>(window, cx);
-            },
-        )
+        );
+    #[cfg(not(ryanzed_slim))] // fork: no collab
+    workspace.register_action(
+        |workspace: &mut Workspace,
+         _: &collab_ui::collab_panel::ToggleFocus,
+         window: &mut Window,
+         cx: &mut Context<Workspace>| {
+            workspace.toggle_panel_focus::<collab_ui::collab_panel::CollabPanel>(window, cx);
+        },
+    );
+    workspace
         .register_action(
             |workspace: &mut Workspace,
              _: &terminal_panel::ToggleFocus,
@@ -1357,7 +1363,8 @@ fn register_actions(
         })
         .register_action({
             move |workspace, _: &CloseProject, window, cx| {
-                let Some(window_handle) = window.window_handle().downcast::<MultiWorkspace>() else {
+                let Some(window_handle) = window.window_handle().downcast::<MultiWorkspace>()
+                else {
                     return;
                 };
                 let old_group_key = workspace.project_group_key(cx);
@@ -6504,6 +6511,7 @@ mod tests {
             release_channel::init(Version::new(0, 0, 0), cx);
             command_palette::init(cx);
             editor::init(cx);
+            #[cfg(not(ryanzed_slim))] // fork: no collab
             collab_ui::init(&app_state, cx);
             git_ui::init(cx);
             project_panel::init(cx);

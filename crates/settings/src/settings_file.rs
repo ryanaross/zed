@@ -171,6 +171,8 @@ pub fn test_settings() -> &'static str {
                 "diagnostics": { "button": true },
                 "gutter": { "breakpoints": true },
                 "debugger": { "button": true },
+                "title_bar": { "show_sign_in": true },
+                "collaboration_panel": { "button": true },
             }),
             &mut value,
         );

@@ -21,6 +21,7 @@ use anyhow::{Context as _, Result};
 use clap::Parser;
 use cli::FORCE_CLI_MODE_ENV_VAR_NAME;
 use client::{Client, ProxySettings, RefreshLlmTokenListener, UserStore, parse_zed_link};
+#[cfg(not(ryanzed_slim))] // fork: no collab
 use collab_ui::channel_view::ChannelView;
 use collections::HashMap;
 use crashes::InitCrashHandler;
@@ -28,6 +29,7 @@ use db::kvp::{GlobalKeyValueStore, KeyValueStore};
 use editor::Editor;
 use extension::ExtensionHostProxy;
 use fs::{Fs, RealFs};
+#[cfg_attr(ryanzed_slim, allow(unused_imports))] // fork: no collab
 use futures::{FutureExt, StreamExt, channel::oneshot, future};
 use git::GitHostingProviderRegistry;
 use git_ui::clone::clone_and_open;
@@ -65,8 +67,10 @@ use std::{
 };
 use theme::{ActiveTheme, GlobalTheme, ThemeRegistry};
 use theme_settings::load_user_theme;
+#[cfg_attr(ryanzed_slim, allow(unused_imports))] // fork: no collab
 use util::{ResultExt, maybe};
 use uuid::Uuid;
+#[cfg_attr(ryanzed_slim, allow(unused_imports))] // fork: no collab
 use workspace::{
     AppState, MultiWorkspace, SerializedWorkspaceLocation, SessionWorkspace, Toast,
     WorkspaceSettings, WorkspaceStore,
@@ -779,7 +783,10 @@ fn main() {
         language_tools::init(cx);
         call::init(app_state.client.clone(), app_state.user_store.clone(), cx);
         notifications::init(app_state.client.clone(), app_state.user_store.clone(), cx);
+        #[cfg(not(ryanzed_slim))] // fork: no collab
         collab_ui::init(&app_state, cx);
+        #[cfg(ryanzed_slim)] // fork: no collab, collab_ui::init is what starts the title bar
+        title_bar::init(cx);
         git_ui::init(cx);
         feedback::init(cx);
         markdown_preview::init(cx);
@@ -883,6 +890,7 @@ fn main() {
 
         cx.activate(true);
 
+        #[cfg(not(ryanzed_slim))] // fork: no collab, no automatic sign-in
         cx.spawn({
             let client = app_state.client.clone();
             async move |cx| authenticate(client, cx).await
@@ -1323,7 +1331,13 @@ fn handle_open_request(request: OpenRequest, app_state: Arc<AppState>, cx: &mut 
         }));
     }
 
-    if !request.open_channel_notes.is_empty() || request.join_channel.is_some() {
+    // fork: no collab, channel links are ignored (collab_ui is compiled out).
+    #[cfg(ryanzed_slim)]
+    let has_channel_link = false;
+    #[cfg(not(ryanzed_slim))]
+    let has_channel_link = !request.open_channel_notes.is_empty() || request.join_channel.is_some();
+    if has_channel_link {
+        #[cfg(not(ryanzed_slim))] // fork: no collab
         cx.spawn(async move |cx| {
             let result = maybe!(async {
                 if let Some(task) = task {
@@ -1375,7 +1389,7 @@ fn handle_open_request(request: OpenRequest, app_state: Arc<AppState>, cx: &mut 
                 fail_to_open_window_async(err, cx);
             }
         })
-        .detach()
+        .detach(); // fork: no collab
     } else if let Some(task) = task {
         cx.spawn(async move |cx| {
             if let Err(err) = task.await {
@@ -1386,6 +1400,7 @@ fn handle_open_request(request: OpenRequest, app_state: Arc<AppState>, cx: &mut 
     }
 }
 
+#[cfg(not(ryanzed_slim))] // fork: no collab
 async fn authenticate(client: Arc<Client>, cx: &AsyncApp) -> Result<()> {
     if stdout_is_a_pty() {
         if client::IMPERSONATE_LOGIN.is_some() {

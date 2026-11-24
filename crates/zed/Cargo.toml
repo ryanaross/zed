@@ -90,7 +90,6 @@ cli.workspace = true
 client.workspace = true
 clock = { workspace = true, optional = true }
 codestral.workspace = true
-collab_ui.workspace = true
 collections.workspace = true
 command_palette.workspace = true
 command_palette_hooks.workspace = true # fork: ryanzed_removed
@@ -240,6 +239,8 @@ debugger_tools.workspace = true
 debugger_ui.workspace = true
 # fork: no diagnostics
 diagnostics.workspace = true
+# fork: no collab
+collab_ui.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 nix = { workspace = true, features = ["user"] }
