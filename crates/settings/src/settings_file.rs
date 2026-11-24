@@ -162,6 +162,18 @@ pub fn test_settings() -> &'static str {
             }),
             &mut value,
         );
+        // fork: RyanZed's default.json turns these off; upstream tests expect upstream's defaults.
+        util::merge_non_null_json_value_into(
+            serde_json::json!({
+                "diagnostics_max_severity": "all",
+                "scrollbar": { "diagnostics": "all" },
+                "project_panel": { "show_diagnostics": "all" },
+                "diagnostics": { "button": true },
+                "gutter": { "breakpoints": true },
+                "debugger": { "button": true },
+            }),
+            &mut value,
+        );
         value.as_object_mut().unwrap().remove("languages");
         serde_json::to_string(&value).unwrap()
     });
