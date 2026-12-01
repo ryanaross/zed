@@ -2011,12 +2011,36 @@ impl AgentPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.spawn_terminal_running(command, None, window, cx);
+    }
+
+    /// fork: fork session. Open a new agent terminal running a copy of `source`'s agent
+    /// session, in the same directory. Returns the new terminal's id.
+    pub fn fork_terminal(
+        &mut self,
+        source: TerminalId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<TerminalId> {
+        let (command, working_directory) = crate::ryanzed_resume::fork_command(source, cx)?;
+        self.spawn_terminal_running(command, working_directory, window, cx)
+    }
+
+    /// fork: spawn an agent terminal whose resume command is `command`.
+    fn spawn_terminal_running(
+        &mut self,
+        command: String,
+        working_directory: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<TerminalId> {
         if !self.supports_terminal(cx) {
             log::warn!("agent terminal requested, but this project has no terminal support");
-            return;
+            return None;
         }
         let terminal_id = TerminalId::new();
-        let working_directory = self.terminal_working_directory(None, cx);
+        let working_directory =
+            working_directory.or_else(|| self.terminal_working_directory(None, cx));
         crate::ryanzed_resume::seed(terminal_id, command, working_directory.clone(), cx);
         // `spawn_terminal` marks this spawn as pending, which also stops a deferred
         // "initial" terminal from opening next to it.
@@ -2033,6 +2057,7 @@ impl AgentPanel {
             window,
             cx,
         );
+        Some(terminal_id)
     }
 
     fn terminal_working_directory(

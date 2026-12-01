@@ -3593,6 +3593,55 @@ impl Sidebar {
         }
     }
 
+    /// fork: fork session. Copies a terminal thread's agent session into a new terminal
+    /// thread, then starts renaming the new thread once the sidebar lists it.
+    fn fork_terminal(
+        &mut self,
+        source: TerminalId,
+        workspace: &Entity<Workspace>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(agent_panel) = workspace.read(cx).panel::<AgentPanel>(cx) else {
+            return;
+        };
+        let Some(forked) =
+            agent_panel.update(cx, |panel, cx| panel.fork_terminal(source, window, cx))
+        else {
+            return;
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            for _ in 0..50 {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(100))
+                    .await;
+                let started = this.update_in(cx, |this, window, cx| {
+                    let found =
+                        this.contents.entries.iter().enumerate().find_map(
+                            |(ix, entry)| match entry {
+                                ListEntry::Terminal(terminal)
+                                    if terminal.metadata.terminal_id == forked =>
+                                {
+                                    RenameTarget::from_entry(entry).map(|target| (ix, target))
+                                }
+                                _ => None,
+                            },
+                        );
+                    let Some((ix, (target, title))) = found else {
+                        return false;
+                    };
+                    this.start_renaming_entry(ix, target, title, window, cx);
+                    true
+                })?;
+                if started {
+                    break;
+                }
+            }
+            anyhow::Ok(())
+        })
+        .detach_and_log_err(cx);
+    }
+
     fn finish_entry_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.rename_target.take().is_none() {
             return false;
@@ -6801,13 +6850,35 @@ impl Sidebar {
         let terminal_id = terminal.metadata.terminal_id;
         let rename_title = terminal.metadata.editable_title();
         let sidebar = cx.weak_entity();
+        // fork: fork session (local workspaces only; remote sessions aren't known by id)
+        let fork_workspace = match &terminal.workspace {
+            ThreadEntryWorkspace::Open(workspace) if !is_remote => Some(workspace.clone()),
+            _ => None,
+        };
 
         right_click_menu(context_menu_id)
             .trigger(move |_, _, _| terminal_item)
             .menu(move |window, cx| {
                 let sidebar = sidebar.clone();
                 let rename_title = rename_title.clone();
+                // fork: fork session
+                let fork_workspace = fork_workspace
+                    .clone()
+                    .filter(|_| agent_ui::ryanzed_resume::fork_command(terminal_id, cx).is_some());
+                let fork_sidebar = sidebar.clone();
                 ContextMenu::build(window, cx, move |menu, _window, _cx| {
+                    let fork_entry = ContextMenuEntry::new("Fork Session")
+                        .disabled(fork_workspace.is_none())
+                        .handler(move |window, cx| {
+                            if let Some(workspace) = fork_workspace.as_ref() {
+                                fork_sidebar
+                                    .update(cx, |sidebar, cx| {
+                                        sidebar.fork_terminal(terminal_id, workspace, window, cx)
+                                    })
+                                    .ok();
+                            }
+                        });
+                    let menu = menu.item(fork_entry);
                     menu.entry("Rename Title", None, move |window, cx| {
                         sidebar
                             .update(cx, |sidebar, cx| {

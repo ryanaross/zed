@@ -14,7 +14,7 @@
 //! Opening that row reopens the terminal and resumes the session.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     io::{BufRead as _, BufReader},
     path::{Path, PathBuf},
@@ -140,6 +140,70 @@ pub(crate) fn seed(
     );
 }
 
+/// fork: fork session. The command that starts a copy of this terminal's agent session,
+/// and the directory the agent runs in. Only for local claude and codex sessions known
+/// by id.
+pub fn fork_command(id: TerminalId, cx: &mut App) -> Option<(String, Option<PathBuf>)> {
+    let record = record(id, cx).filter(|record| record.running)?;
+    let command = fork_command_for(&record.command)?;
+    Some((command, record.working_directory))
+}
+
+fn fork_command_for(resume_command: &str) -> Option<String> {
+    let words: Vec<&str> = resume_command.split_whitespace().collect();
+    match words.as_slice() {
+        ["claude", "--resume", id] if is_session_id(id) => {
+            Some(format!("claude --resume {id} --fork-session"))
+        }
+        ["codex", "resume", id] if is_session_id(id) => Some(format!("codex fork {id}")),
+        _ => None,
+    }
+}
+
+/// Codex sessions are found by "newest rollout for the cwd", so two codex terminals in one
+/// directory (e.g. a fork next to its original) could take each other's session. These
+/// are the claims of the other terminals, which a lookup must respect.
+#[derive(Default)]
+struct CodexClaims {
+    /// Session ids other terminals already resume.
+    taken: HashSet<String>,
+    /// Sessions another terminal is forking (`codex fork <id>`, not yet found): a new
+    /// rollout forked from one of these belongs to that terminal.
+    forks_elsewhere: HashSet<String>,
+    /// This terminal runs `codex fork <id>`: only a rollout forked from `<id>` is its own.
+    own_fork_of: Option<String>,
+}
+
+fn codex_claims(id: TerminalId, cx: &mut App) -> CodexClaims {
+    let mut claims = CodexClaims {
+        own_fork_of: record(id, cx).and_then(|record| codex_fork_source(&record.command)),
+        ..CodexClaims::default()
+    };
+    for (other, record) in &cx.default_global::<Tracker>().records {
+        let Some(record) = record.as_ref().filter(|_| *other != id) else {
+            continue;
+        };
+        let words: Vec<&str> = record.command.split_whitespace().collect();
+        match words.as_slice() {
+            ["codex", "resume", session] => {
+                claims.taken.insert(session.to_string());
+            }
+            ["codex", "fork", session] => {
+                claims.forks_elsewhere.insert(session.to_string());
+            }
+            _ => {}
+        }
+    }
+    claims
+}
+
+fn codex_fork_source(command: &str) -> Option<String> {
+    match command.split_whitespace().collect::<Vec<_>>().as_slice() {
+        ["codex", "fork", session] => Some(session.to_string()),
+        _ => None,
+    }
+}
+
 /// Called whenever the terminal reports activity. Cheap: does real work at most every
 /// `CHECK_INTERVAL` per terminal, and file lookups run in the background.
 pub(crate) fn observe(id: TerminalId, terminal: &Entity<Terminal>, cx: &mut App) {
@@ -225,12 +289,17 @@ pub(crate) fn observe(id: TerminalId, terminal: &Entity<Terminal>, cx: &mut App)
         .first_seen
         .checked_sub(SESSION_FILE_SLACK)
         .unwrap_or(SystemTime::UNIX_EPOCH);
+    let claims = if program == "codex" {
+        codex_claims(id, cx)
+    } else {
+        CodexClaims::default()
+    };
     cx.spawn(async move |cx| {
         let command = cx
             .background_spawn({
                 let program = program.clone();
                 let cwd = cwd.clone();
-                async move { find_resume_command(&program, pid, cwd.as_deref(), since) }
+                async move { find_resume_command(&program, pid, cwd.as_deref(), since, &claims) }
             })
             .await;
         cx.update(|cx| {
@@ -408,10 +477,11 @@ fn find_resume_command(
     pid: Option<u32>,
     cwd: Option<&Path>,
     since: SystemTime,
+    claims: &CodexClaims,
 ) -> Option<String> {
     match program {
         "claude" => claude_session(pid?).map(|id| format!("claude --resume {id}")),
-        "codex" => codex_session(cwd?, since).map(|id| format!("codex resume {id}")),
+        "codex" => codex_session(cwd?, since, claims).map(|id| format!("codex resume {id}")),
         "pi" => pi_session(cwd?, since)
             .map(|path| format!("pi --session {}", shell_quote(&path.to_string_lossy()))),
         _ => None,
@@ -496,8 +566,9 @@ fn claude_session(pid: u32) -> Option<String> {
 }
 
 /// Codex writes `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`; the first line is
-/// `session_meta` with the session `id` and `cwd`. Takes the newest one for `cwd`.
-fn codex_session(cwd: &Path, since: SystemTime) -> Option<String> {
+/// `session_meta` with the session `id` and `cwd` (and `forked_from_id` for a fork).
+/// Takes the newest one for `cwd` that `claims` leaves to this terminal.
+fn codex_session(cwd: &Path, since: SystemTime, claims: &CodexClaims) -> Option<String> {
     let sessions = dir_from_env("CODEX_HOME", &[".codex"]).join("sessions");
     let mut files = Vec::new();
     let mut day_dirs = 0;
@@ -524,6 +595,17 @@ fn codex_session(cwd: &Path, since: SystemTime) -> Option<String> {
             return None;
         }
         let id = payload.get("id")?.as_str()?;
+        let forked_from = payload
+            .get("forked_from_id")
+            .and_then(|value| value.as_str());
+        let ours = match (&claims.own_fork_of, forked_from) {
+            (Some(source), forked_from) => forked_from == Some(source.as_str()),
+            (None, Some(forked_from)) => !claims.forks_elsewhere.contains(forked_from),
+            (None, None) => true,
+        };
+        if !ours || claims.taken.contains(id) {
+            return None;
+        }
         is_session_id(id).then(|| id.to_string())
     })
 }
@@ -587,6 +669,25 @@ mod tests {
     fn test_shell_quote() {
         assert_eq!(shell_quote("/a b/c.jsonl"), "'/a b/c.jsonl'");
         assert_eq!(shell_quote("it's"), r"'it'\''s'");
+    }
+
+    #[test]
+    fn test_fork_command_for() {
+        assert_eq!(
+            fork_command_for("claude --resume f7ce-288d").as_deref(),
+            Some("claude --resume f7ce-288d --fork-session")
+        );
+        assert_eq!(
+            fork_command_for("codex resume 01a1fb48-5cbd").as_deref(),
+            Some("codex fork 01a1fb48-5cbd")
+        );
+        assert_eq!(fork_command_for("codex resume 'AubergeRP'"), None);
+        assert_eq!(fork_command_for("claude --continue"), None);
+        assert_eq!(fork_command_for("claude --resume abc --fork-session"), None);
+        assert_eq!(fork_command_for("codex fork abc"), None);
+        assert_eq!(fork_command_for("pi --session '/a.jsonl'"), None);
+        assert_eq!(codex_fork_source("codex fork abc").as_deref(), Some("abc"));
+        assert_eq!(codex_fork_source("codex resume abc"), None);
     }
 
     #[test]
@@ -656,10 +757,53 @@ mod tests {
         )
         .unwrap();
         unsafe { std::env::set_var("CODEX_HOME", dir.path().join("codex")) };
+        let no_claims = CodexClaims::default();
         assert_eq!(
-            codex_session(cwd, SystemTime::UNIX_EPOCH).as_deref(),
+            codex_session(cwd, SystemTime::UNIX_EPOCH, &no_claims).as_deref(),
             Some("abc-1")
         );
+
+        // A fork of abc-1 in the same directory, newer than its original.
+        std::thread::sleep(Duration::from_millis(20));
+        fs::write(
+            day.join("rollout-c.jsonl"),
+            r#"{"type":"session_meta","payload":{"id":"abc-3","forked_from_id":"abc-1","cwd":"/work/proj"}}"#,
+        )
+        .unwrap();
+        let since = SystemTime::UNIX_EPOCH;
+        // The forking terminal takes only the fork.
+        let forking = CodexClaims {
+            own_fork_of: Some("abc-1".into()),
+            taken: HashSet::from(["abc-1".to_string()]),
+            ..CodexClaims::default()
+        };
+        assert_eq!(
+            codex_session(cwd, since, &forking).as_deref(),
+            Some("abc-3")
+        );
+        // The original keeps its session while the fork is pending, and once it is taken.
+        let original_pending = CodexClaims {
+            forks_elsewhere: HashSet::from(["abc-1".to_string()]),
+            ..CodexClaims::default()
+        };
+        assert_eq!(
+            codex_session(cwd, since, &original_pending).as_deref(),
+            Some("abc-1")
+        );
+        let original_after = CodexClaims {
+            taken: HashSet::from(["abc-3".to_string()]),
+            ..CodexClaims::default()
+        };
+        assert_eq!(
+            codex_session(cwd, since, &original_after).as_deref(),
+            Some("abc-1")
+        );
+        // A fork whose rollout is not written yet finds nothing (and keeps its command).
+        let forking_other = CodexClaims {
+            own_fork_of: Some("zzz".into()),
+            ..CodexClaims::default()
+        };
+        assert_eq!(codex_session(cwd, since, &forking_other), None);
 
         let claude = dir.path().join("claude/sessions");
         fs::create_dir_all(&claude).unwrap();
