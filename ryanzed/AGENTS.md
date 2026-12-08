@@ -117,9 +117,11 @@ ryanzed/ci.sh --rollback home|mac
   - `mac` runs `script/bundle-mac -i`, which installs an ad-hoc signed app. Upstream bug: on release builds it then tries to make a DMG of the bundle it just moved and fails. `ci.sh` accepts that failure as long as the installed binary is newer than the start of the build.
   - `home` runs over ssh. It needs home's clone to be clean, then checks out the SHA (detached) and runs `install-linux.sh` as a `setsid nohup` job. The Mac polls the status file every 30 seconds.
   - Mac-driven runs leave home on a detached HEAD. Run `git checkout patches && git pull --ff-only` before working there.
-- **Build times:**
-  - First build: about 30 to 40 minutes on each machine.
-  - Incremental build: about 10 to 15 minutes. Every new commit recompiles the `zed` crate in release mode, because `ZED_COMMIT_SHA` is compiled in.
+- **Build times** (with `build-env.sh`'s profile, measured 2026-12):
+  - Cold build (after a cfg or profile change): about 12 minutes on the Mac and 10 on home. A fresh clone also has to fetch and build every dependency, so it takes longer.
+  - Incremental release build: 35 seconds to 2.5 minutes on the Mac, 1 to 3 minutes on home (run in parallel). Every new commit recompiles the `zed` crate in release mode, because `ZED_COMMIT_SHA` is compiled in.
+  - A whole `ci.sh` run: about 4 to 10 minutes end to end. Roughly half of that is stage 2 (`cargo check -p zed` plus the touched crates' tests, e.g. about 40 seconds for `agent_ui`'s 585 tests).
+  - If the touched crates' tests already passed locally on this commit, deploy with `--skip-tests`; keep the tests for `--sync` rebases, where upstream changes can break the fork.
   - Don't run two builds in the same clone at once; they fight over cargo's lock. Don't commit in a clone while it's building either: the SHA gets compiled in.
 - **Running a build in the background:** run it as a Claude Code background command and wait for its completion notification instead of polling.
 
@@ -180,7 +182,7 @@ ssh home 'ps -eo args | awk "\$1 ~ /ryanzed\.app/" | wc -l'          # 0 = exite
 
 ## Status (2026-11-09)
 - Base `v1.27.0`. Both machines run `ryanzed/v1.27.0-13` (`6746d77a77`). All `todo.md` items are done.
-- Build times (`-10`): a cold rebuild after a cfg or profile change takes about 12 min on the Mac and 10 on home. Upstream's profile took 15 min clean on home, with 5 min of that in the final single-threaded `zed` crate. `remote_server` is no longer built.
+- Build times (`-10`, see "Build times" above for current figures): a cold rebuild after a cfg or profile change takes about 12 min on the Mac and 10 on home. Upstream's profile took 15 min clean on home, with 5 min of that in the final single-threaded `zed` crate. `remote_server` is no longer built.
 - Verified on home (`-7`/`-8`, driven through X11 with `~/.cache/rztest/` helpers):
   - Plus button: opens one terminal with no menu, both for an open project and for one that wasn't open (it once opened two there; fixed in `-8`).
   - Resume after a restart: codex over SSH (`codex resume '<thread name>'`), and local claude (`claude --resume <id>`) and pi (`pi --session <file>`). The active terminal resumes at launch; the others resume when opened. pi writes no session file until the first message, so a pi with no messages yet restarts fresh.
