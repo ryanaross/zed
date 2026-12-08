@@ -17,6 +17,7 @@ use workspace::{MultiWorkspace, Sidebar as WorkspaceSidebar, SidebarEvent, Sideb
 
 use crate::AgentPanel;
 use crate::agent_panel;
+pub use crate::ryanzed_terminal_only::set_enabled_for_test as set_terminal_only; // fork: terminal-only agent panel
 
 thread_local! {
     static STUB_AGENT_CONNECTION: RefCell<Option<StubAgentConnection>> = const { RefCell::new(None) };

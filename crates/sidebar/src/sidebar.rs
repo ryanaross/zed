@@ -5314,16 +5314,16 @@ impl Sidebar {
 
         // Closing from the sidebar must not steal focus, since the row's
         // workspace may not be the active workspace.
-        if let ThreadEntryWorkspace::Open(workspace) = workspace {
-            workspace.update(cx, |workspace, cx| {
-                if let Some(panel) = workspace.panel::<AgentPanel>(cx) {
-                    panel.update(cx, |panel, cx| {
-                        if defer_draft_activation || !activate_panel_draft {
-                            panel.close_terminal_without_activating_draft(terminal_id, window, cx);
-                        } else {
-                            panel.close_terminal(terminal_id, window, cx);
-                        }
-                    });
+        // fork: update the panel outside a workspace update. Activating the panel's draft
+        // can open a new terminal, which reads the workspace for its working directory.
+        if let ThreadEntryWorkspace::Open(workspace) = workspace
+            && let Some(panel) = workspace.read(cx).panel::<AgentPanel>(cx)
+        {
+            panel.update(cx, |panel, cx| {
+                if defer_draft_activation || !activate_panel_draft {
+                    panel.close_terminal_without_activating_draft(terminal_id, window, cx);
+                } else {
+                    panel.close_terminal(terminal_id, window, cx);
                 }
             });
         }
@@ -5343,13 +5343,13 @@ impl Sidebar {
             {
                 return;
             }
-            if defer_draft_activation && let ThreadEntryWorkspace::Open(workspace) = workspace {
-                workspace.update(cx, |workspace, cx| {
-                    if let Some(panel) = workspace.panel::<AgentPanel>(cx) {
-                        panel.update(cx, |panel, cx| {
-                            panel.activate_draft(false, AgentThreadSource::AgentPanel, window, cx);
-                        });
-                    }
+            // fork: outside a workspace update, as above.
+            if defer_draft_activation
+                && let ThreadEntryWorkspace::Open(workspace) = workspace
+                && let Some(panel) = workspace.read(cx).panel::<AgentPanel>(cx)
+            {
+                panel.update(cx, |panel, cx| {
+                    panel.activate_draft(false, AgentThreadSource::AgentPanel, window, cx);
                 });
             }
             self.sync_active_entry_from_active_workspace(cx);
@@ -7149,21 +7149,20 @@ impl Sidebar {
         // draft was the active entry.
         let activate_panel_draft = activate_panel_draft && !(was_active && neighbor.is_some());
 
-        let removed_from_panel = if let ThreadEntryWorkspace::Open(workspace) = workspace {
-            workspace.update(cx, |workspace, cx| {
-                if let Some(panel) = workspace.panel::<AgentPanel>(cx) {
-                    panel.update(cx, |panel, cx| {
-                        if activate_panel_draft {
-                            panel.remove_thread(draft_id, window, cx);
-                        } else {
-                            panel.remove_thread_without_activating_draft(draft_id, window, cx);
-                        }
-                    });
-                    true
+        // fork: outside a workspace update; activating the draft can open a terminal.
+        let panel = match workspace {
+            ThreadEntryWorkspace::Open(workspace) => workspace.read(cx).panel::<AgentPanel>(cx),
+            ThreadEntryWorkspace::Closed { .. } => None,
+        };
+        let removed_from_panel = if let Some(panel) = panel {
+            panel.update(cx, |panel, cx| {
+                if activate_panel_draft {
+                    panel.remove_thread(draft_id, window, cx);
                 } else {
-                    false
+                    panel.remove_thread_without_activating_draft(draft_id, window, cx);
                 }
-            })
+            });
+            true
         } else {
             false
         };

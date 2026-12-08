@@ -2357,6 +2357,140 @@ async fn test_closing_last_agent_panel_terminal_restores_empty_header(cx: &mut T
     assert_project_header_has_threads(&sidebar, "my-project", true, cx);
 }
 
+// fork: terminal-only agent panel. In terminal-only mode, closing the panel's last active
+// terminal from the sidebar opens a new terminal in its place. That spawn reads the
+// workspace for the working directory, so the sidebar must not be inside a workspace
+// update when it asks the panel to close the terminal.
+fn sidebar_terminal_entry(
+    sidebar: &Entity<Sidebar>,
+    terminal_id: TerminalId,
+    cx: &mut gpui::VisualTestContext,
+) -> (TerminalThreadMetadata, ThreadEntryWorkspace) {
+    sidebar.read_with(cx, |sidebar, _cx| {
+        sidebar
+            .contents
+            .entries
+            .iter()
+            .find_map(|entry| match entry {
+                ListEntry::Terminal(terminal) if terminal.metadata.terminal_id == terminal_id => {
+                    Some((terminal.metadata.clone(), terminal.workspace.clone()))
+                }
+                _ => None,
+            })
+            .expect("terminal should be visible in sidebar")
+    })
+}
+
+#[gpui::test]
+async fn test_terminal_only_closing_last_active_terminal_from_sidebar(cx: &mut TestAppContext) {
+    let project = init_test_project_with_agent_panel("/my-project", cx).await;
+    cx.update(|cx| agent_ui::test_support::set_terminal_only(true, cx));
+    let (multi_workspace, cx) =
+        cx.add_window_view(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
+    let (sidebar, panel) = setup_sidebar_with_agent_panel(&multi_workspace, cx);
+
+    let terminal_id = panel
+        .update_in(cx, |panel, window, cx| {
+            panel.insert_test_terminal("Dev Server", true, window, cx)
+        })
+        .expect("test terminal should be inserted");
+    cx.run_until_parked();
+
+    // The replacement terminal gets a display-only terminal, not a real shell.
+    panel.update(cx, |panel, _cx| panel.spawn_next_terminal_display_only());
+
+    let (metadata, workspace) = sidebar_terminal_entry(&sidebar, terminal_id, cx);
+    sidebar.update_in(cx, |sidebar, window, cx| {
+        sidebar.close_terminal(&metadata, &workspace, window, cx);
+    });
+    cx.run_until_parked();
+
+    panel.read_with(cx, |panel, cx| {
+        assert!(!panel.has_terminal(terminal_id));
+        assert!(
+            !panel.active_view_is_new_draft(cx),
+            "terminal-only mode should not fall back to an agent draft"
+        );
+        let new_terminal = panel.active_terminal_id();
+        assert!(
+            new_terminal.is_some_and(|id| id != terminal_id),
+            "closing the last terminal should open a new one, got {new_terminal:?}"
+        );
+    });
+}
+
+#[gpui::test]
+async fn test_terminal_only_closing_active_terminal_from_sidebar_shows_another(
+    cx: &mut TestAppContext,
+) {
+    let project = init_test_project_with_agent_panel("/my-project", cx).await;
+    cx.update(|cx| agent_ui::test_support::set_terminal_only(true, cx));
+    let (multi_workspace, cx) =
+        cx.add_window_view(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
+    let (sidebar, panel) = setup_sidebar_with_agent_panel(&multi_workspace, cx);
+
+    let first_terminal_id = panel
+        .update_in(cx, |panel, window, cx| {
+            panel.insert_test_terminal("Build", true, window, cx)
+        })
+        .expect("first test terminal should be inserted");
+    let second_terminal_id = panel
+        .update_in(cx, |panel, window, cx| {
+            panel.insert_test_terminal("Server", true, window, cx)
+        })
+        .expect("second test terminal should be inserted");
+    cx.run_until_parked();
+    panel.read_with(cx, |panel, _cx| {
+        assert_eq!(panel.active_terminal_id(), Some(second_terminal_id));
+    });
+
+    let (metadata, workspace) = sidebar_terminal_entry(&sidebar, second_terminal_id, cx);
+    sidebar.update_in(cx, |sidebar, window, cx| {
+        sidebar.close_terminal(&metadata, &workspace, window, cx);
+    });
+    cx.run_until_parked();
+
+    panel.read_with(cx, |panel, _cx| {
+        assert!(!panel.has_terminal(second_terminal_id));
+        assert_eq!(panel.active_terminal_id(), Some(first_terminal_id));
+    });
+}
+
+#[gpui::test]
+async fn test_terminal_only_closing_inactive_terminal_from_sidebar_keeps_active(
+    cx: &mut TestAppContext,
+) {
+    let project = init_test_project_with_agent_panel("/my-project", cx).await;
+    cx.update(|cx| agent_ui::test_support::set_terminal_only(true, cx));
+    let (multi_workspace, cx) =
+        cx.add_window_view(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
+    let (sidebar, panel) = setup_sidebar_with_agent_panel(&multi_workspace, cx);
+
+    let first_terminal_id = panel
+        .update_in(cx, |panel, window, cx| {
+            panel.insert_test_terminal("Build", true, window, cx)
+        })
+        .expect("first test terminal should be inserted");
+    let second_terminal_id = panel
+        .update_in(cx, |panel, window, cx| {
+            panel.insert_test_terminal("Server", true, window, cx)
+        })
+        .expect("second test terminal should be inserted");
+    cx.run_until_parked();
+
+    let (metadata, workspace) = sidebar_terminal_entry(&sidebar, first_terminal_id, cx);
+    sidebar.update_in(cx, |sidebar, window, cx| {
+        sidebar.close_terminal(&metadata, &workspace, window, cx);
+    });
+    cx.run_until_parked();
+
+    panel.read_with(cx, |panel, cx| {
+        assert!(!panel.has_terminal(first_terminal_id));
+        assert_eq!(panel.active_terminal_id(), Some(second_terminal_id));
+        assert_eq!(panel.terminals(cx).len(), 1);
+    });
+}
+
 #[gpui::test]
 async fn test_agent_panel_terminal_metadata_remains_visible_after_panel_is_removed(
     cx: &mut TestAppContext,

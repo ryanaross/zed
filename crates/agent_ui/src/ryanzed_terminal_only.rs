@@ -21,6 +21,12 @@ pub(crate) fn enabled(cx: &App) -> bool {
         .map_or(!cfg!(any(test, feature = "test-support")), |mode| mode.0)
 }
 
+/// Lets tests outside this crate (the sidebar's) turn the mode on.
+#[cfg(any(test, feature = "test-support"))]
+pub fn set_enabled_for_test(enabled: bool, cx: &mut App) {
+    cx.set_global(TerminalOnly(enabled));
+}
+
 /// Replaces the agent draft with a terminal. Returns false when the panel should fall back
 /// to upstream's draft (mode off, or the project can't run terminals).
 pub(crate) fn activate_terminal_instead_of_draft(

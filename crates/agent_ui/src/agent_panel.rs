@@ -1133,7 +1133,7 @@ pub struct AgentPanel {
     pending_terminal_spawn: Option<TerminalId>,
     /// fork: the terminal the panel opened on its own when first shown.
     initial_terminal_id: Option<TerminalId>,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))] // fork: sidebar tests spawn terminals too
     test_terminal_spawn_gate: Option<futures::channel::oneshot::Receiver<()>>,
     new_thread_menu_handle: PopoverMenuHandle<ContextMenu>,
     agent_panel_menu_handle: PopoverMenuHandle<ContextMenu>,
@@ -1555,7 +1555,7 @@ impl AgentPanel {
             terminals: HashMap::default(),
             pending_terminal_spawn: None,
             initial_terminal_id: None, // fork
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))] // fork: sidebar tests spawn terminals too
             test_terminal_spawn_gate: None,
             new_thread_menu_handle: PopoverMenuHandle::default(),
             agent_panel_menu_handle: PopoverMenuHandle::default(),
@@ -2182,7 +2182,7 @@ impl AgentPanel {
         // A real shell ties the spawn's timing to the host, so a test that needs
         // to observe the panel mid-spawn installs a gate and gets a display-only
         // terminal when it releases it.
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))] // fork: sidebar tests spawn terminals too
         if let Some(gate) = self.test_terminal_spawn_gate.take() {
             return cx.spawn(async move |this, cx| {
                 gate.await.ok();
@@ -6960,6 +6960,15 @@ impl AgentPanel {
         );
         self.draft_thread = Some(thread.conversation_view.clone());
         self.set_base_view(thread.into(), true, window, cx);
+    }
+
+    /// fork: the next terminal spawn gets a display-only terminal instead of a real shell,
+    /// whose PTY thread would break a test's determinism.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn spawn_next_terminal_display_only(&mut self) {
+        let (release, gate) = futures::channel::oneshot::channel();
+        release.send(()).ok();
+        self.test_terminal_spawn_gate = Some(gate);
     }
 
     #[cfg(any(test, feature = "test-support"))]
