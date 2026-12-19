@@ -18502,6 +18502,31 @@ async fn test_repository_pending_ops_stage_all(
     });
 }
 
+#[test]
+fn test_project_group_keys_normalize_empty_ssh_args() {
+    let paths = util::path_list::PathList::new(&[Path::new("/home/user")]);
+    let worktrees = WorktreePaths::from_folder_paths(&paths);
+    let host = |args| {
+        Some(remote::RemoteConnectionOptions::Ssh(
+            remote::SshConnectionOptions {
+                host: "example.com".into(),
+                username: Some("user".into()),
+                args,
+                ..Default::default()
+            },
+        ))
+    };
+    let restored = ProjectGroupKey::new(host(None), paths.clone());
+    let live = ProjectGroupKey::from_worktree_paths(&worktrees, host(Some(vec![])));
+    assert_eq!(restored, live);
+    assert!(HashSet::from_iter([restored.clone()]).contains(&live));
+    assert_ne!(
+        restored,
+        ProjectGroupKey::new(host(Some(vec!["-v".into()])), paths.clone())
+    );
+    assert_ne!(restored, ProjectGroupKey::new(None, paths));
+}
+
 #[gpui::test]
 async fn test_project_group_keys_remain_distinct_for_sibling_repo_subdirectories(
     executor: gpui::BackgroundExecutor,

@@ -22,6 +22,7 @@ pub use settings_content::SshPortForwardOption;
 use smol::fs;
 use std::{
     fmt::Write as _,
+    hash::{Hash, Hasher},
     net::IpAddr,
     path::{Path, PathBuf},
     sync::{
@@ -136,7 +137,7 @@ fn sftp_put_command(source_path: &str, destination_path: &str) -> String {
     format!("put {source} {destination}\n")
 }
 
-#[derive(Debug, Default, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Default, Clone, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SshConnectionOptions {
     pub host: SshConnectionHost,
     pub username: Option<String>,
@@ -148,6 +149,47 @@ pub struct SshConnectionOptions {
 
     pub nickname: Option<String>,
     pub upload_binary_over_ssh: bool,
+}
+
+// fork: Settings supply [] where restored connections may omit SSH args.
+// Sidebar groups and workspace lookups must agree on both equality and hashing.
+impl SshConnectionOptions {
+    fn comparison_key(&self) -> impl Eq + Hash + '_ {
+        let Self {
+            host,
+            username,
+            port,
+            password,
+            args,
+            port_forwards,
+            connection_timeout,
+            nickname,
+            upload_binary_over_ssh,
+        } = self;
+        (
+            host,
+            username,
+            port,
+            password,
+            args.as_deref().unwrap_or_default(),
+            port_forwards,
+            connection_timeout,
+            nickname,
+            upload_binary_over_ssh,
+        )
+    }
+}
+
+impl PartialEq for SshConnectionOptions {
+    fn eq(&self, other: &Self) -> bool {
+        self.comparison_key() == other.comparison_key()
+    }
+}
+
+impl Hash for SshConnectionOptions {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.comparison_key().hash(state);
+    }
 }
 
 impl From<settings_content::SshConnection> for SshConnectionOptions {
